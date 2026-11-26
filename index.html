@@ -1,0 +1,2480 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>聖誕奇蹟工作坊 — 互動聖誕飾物畫畫與大螢幕展示系統</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Noto+Sans+TC:wght@500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans TC', sans-serif;
+      touch-action: manipulation;
+      user-select: none;
+      -webkit-user-select: none;
+      overflow-x: hidden;
+    }
+    #drawCanvas {
+      touch-action: none;
+    }
+    @keyframes flyToSky {
+      0% {
+        transform: translate(-50%, -50%) scale(1) rotate(0deg);
+        opacity: 1;
+      }
+      40% {
+        transform: translate(-50%, -80%) scale(1.15) rotate(-8deg);
+        opacity: 1;
+      }
+      100% {
+        transform: translate(-50%, -340%) scale(0.22) rotate(18deg);
+        opacity: 0;
+      }
+    }
+    .animate-fly-sky {
+      animation: flyToSky 1.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes spotlightPop {
+      0% {
+        transform: scale(0.35) rotate(-6deg);
+        opacity: 0;
+      }
+      18% {
+        transform: scale(1.06) rotate(2deg);
+        opacity: 1;
+      }
+      82% {
+        transform: scale(1.0) rotate(0deg);
+        opacity: 1;
+      }
+      100% {
+        transform: scale(0.3) translateY(-120px);
+        opacity: 0;
+      }
+    }
+    .animate-spotlight {
+      animation: spotlightPop 3.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    /* 自訂捲軸 */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.4);
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(251, 191, 36, 0.4);
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+
+  <!-- 頂部模式切換導覽列（大螢幕模式時可一鍵隱藏） -->
+  <header id="topNavBar" class="sticky top-0 z-30 bg-slate-900/90 backdrop-blur-md border-b border-white/10 px-3 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 transition-all">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-red-500 to-amber-500 flex items-center justify-center text-xl shadow-lg shadow-red-500/20">
+        🎄
+      </div>
+      <div>
+        <h1 class="text-sm sm:text-base font-black tracking-tight text-amber-300 leading-tight">聖誕奇蹟工作坊</h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">iPad 創意飾物 × 學校大螢幕互動聖誕樹</p>
+      </div>
+    </div>
+
+    <div class="flex items-center gap-1.5 sm:gap-2">
+      <button onclick="switchMode('draw')" id="navBtnDraw"
+        class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-red-600 text-white shadow-md">
+        <span>🎨</span><span>iPad 畫畫端</span>
+      </button>
+      <button onclick="switchMode('screen')" id="navBtnScreen"
+        class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200">
+        <span>🖥️</span><span>大螢幕展示</span>
+      </button>
+      <button onclick="switchMode('admin')" id="navBtnAdmin"
+        class="px-3 py-2 rounded-xl text-xs sm:text-sm font-bold transition flex items-center gap-1.5 bg-slate-800 hover:bg-slate-700 text-amber-200">
+        <span>🔐</span><span>老師後台</span>
+        <span id="totalCountBadge" class="ml-0.5 px-1.5 py-0.5 rounded-full bg-amber-400 text-slate-950 text-[10px] font-black leading-none">0</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- 模式 1：iPad 畫畫端 (?mode=draw)                                      -->
+  <!-- ===================================================================== -->
+  <main id="drawView" class="flex-1 max-w-6xl w-full mx-auto p-3 sm:p-5 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- 左側／上方：飾物外框選擇與畫布區 -->
+    <section class="lg:col-span-7 bg-slate-900/80 border border-white/10 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col items-center">
+      <!-- 步驟 1：揀選飾物外框 -->
+      <div class="w-full mb-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs sm:text-sm font-black text-amber-300 flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-full bg-amber-400 text-slate-950 inline-flex items-center justify-center text-xs">1</span>
+            揀選你鍾意嘅聖誕飾物形狀：
+          </span>
+          <span id="currentShapeName" class="text-xs font-bold text-slate-400">聖誕波</span>
+        </div>
+        <div id="shapeSelectorGrid" class="grid grid-cols-6 gap-1.5 sm:gap-2">
+          <!-- 由 JS 動態生成 6 款飾物按鈕 -->
+        </div>
+      </div>
+
+      <!-- 中央透明棋盤格畫布容器 -->
+      <div class="relative w-full max-w-[390px] aspect-square rounded-3xl overflow-hidden border-2 border-amber-400/30 shadow-inner bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:16px_16px] bg-slate-800/70 flex items-center justify-center my-1">
+        <canvas id="drawCanvas" class="w-full h-full cursor-crosshair"></canvas>
+
+        <!-- 送出飛行動畫覆蓋層 -->
+        <div id="flyingOverlay" class="hidden pointer-events-none absolute inset-0 z-20">
+          <img id="flyingPreviewImg" src="" alt="送出預覽" class="w-44 h-44 object-contain absolute left-1/2 top-1/2 drop-shadow-[0_12px_24px_rgba(250,204,21,0.65)]" />
+        </div>
+      </div>
+
+      <p class="text-[11px] sm:text-xs text-slate-400 mt-2 text-center">
+        💡 畫筆會自動留喺飾物外框入面，放心大膽填色同加貼紙啦！
+      </p>
+    </section>
+
+    <!-- 右側／下方：畫筆工具、貼紙印章與送出表單 -->
+    <section class="lg:col-span-5 bg-slate-900/80 border border-white/10 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col gap-4">
+
+      <!-- 步驟 2：顏色與筆刷 -->
+      <div>
+        <span class="text-xs sm:text-sm font-black text-amber-300 flex items-center gap-1.5 mb-2.5">
+          <span class="w-5 h-5 rounded-full bg-amber-400 text-slate-950 inline-flex items-center justify-center text-xs">2</span>
+          揀顏色同畫筆粗幼：
+        </span>
+
+        <!-- 8 隻聖誕高對比色系 -->
+        <div id="colorPaletteGrid" class="grid grid-cols-8 gap-2 mb-3">
+          <!-- 由 JS 生成 -->
+        </div>
+
+        <!-- 筆刷粗幼與工具列 -->
+        <div class="grid grid-cols-5 gap-2">
+          <button onclick="setBrushSize(6, this)" class="brush-size-btn active-size py-2.5 rounded-2xl bg-slate-800 border-2 border-amber-400 flex flex-col items-center justify-center gap-1 transition">
+            <span class="w-2 h-2 rounded-full bg-white"></span>
+            <span class="text-[10px] font-bold">幼筆</span>
+          </button>
+          <button onclick="setBrushSize(15, this)" class="brush-size-btn py-2.5 rounded-2xl bg-slate-800 border-2 border-transparent hover:border-white/20 flex flex-col items-center justify-center gap-1 transition">
+            <span class="w-3.5 h-3.5 rounded-full bg-white"></span>
+            <span class="text-[10px] font-bold">中筆</span>
+          </button>
+          <button onclick="setBrushSize(28, this)" class="brush-size-btn py-2.5 rounded-2xl bg-slate-800 border-2 border-transparent hover:border-white/20 flex flex-col items-center justify-center gap-1 transition">
+            <span class="w-5 h-5 rounded-full bg-white"></span>
+            <span class="text-[10px] font-bold">粗筆</span>
+          </button>
+          <button onclick="toggleEraser()" id="btnEraser" class="py-2.5 rounded-2xl bg-slate-800 border-2 border-transparent hover:border-white/20 flex flex-col items-center justify-center gap-0.5 transition">
+            <span class="text-base leading-none">🧽</span>
+            <span class="text-[10px] font-bold">擦膠</span>
+          </button>
+          <button onclick="undoStroke()" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 border-2 border-transparent flex flex-col items-center justify-center gap-0.5 transition">
+            <span class="text-base leading-none">↩️</span>
+            <span class="text-[10px] font-bold">復原</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 步驟 3：趣味聖誕貼紙印章 -->
+      <div>
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs sm:text-sm font-black text-amber-300 flex items-center gap-1.5">
+            <span class="w-5 h-5 rounded-full bg-amber-400 text-slate-950 inline-flex items-center justify-center text-xs">3</span>
+            趣味貼紙印章（撳一下即可蓋印）：
+          </span>
+          <button onclick="clearDrawingCanvas(true)" class="text-xs font-bold text-rose-400 hover:text-rose-300 px-2 py-1 rounded-lg bg-rose-950/50">
+            🗑️ 重畫
+          </button>
+        </div>
+        <div class="grid grid-cols-4 gap-2">
+          <button onclick="stampSticker('❄️')" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-white/10 text-xl transition flex flex-col items-center">
+            <span>❄️</span><span class="text-[10px] text-slate-300 font-bold">雪花</span>
+          </button>
+          <button onclick="stampSticker('⭐')" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-white/10 text-xl transition flex flex-col items-center">
+            <span>⭐</span><span class="text-[10px] text-slate-300 font-bold">星星</span>
+          </button>
+          <button onclick="stampSticker('✨')" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-white/10 text-xl transition flex flex-col items-center">
+            <span>✨</span><span class="text-[10px] text-slate-300 font-bold">閃光</span>
+          </button>
+          <button onclick="stampSticker('❤️')" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 active:scale-95 border border-white/10 text-xl transition flex flex-col items-center">
+            <span>❤️</span><span class="text-[10px] text-slate-300 font-bold">心心</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 步驟 4：班別與暱稱＋送出按鈕 -->
+      <div class="pt-2 border-t border-white/10 flex flex-col gap-3">
+        <span class="text-xs sm:text-sm font-black text-amber-300 flex items-center gap-1.5">
+          <span class="w-5 h-5 rounded-full bg-amber-400 text-slate-950 inline-flex items-center justify-center text-xs">4</span>
+          寫上你嘅班別同暱稱：
+        </span>
+        <div class="grid grid-cols-5 gap-2">
+          <select id="studentClassSelect" aria-label="班別"
+            class="col-span-2 bg-slate-800 border border-white/15 rounded-2xl px-3 py-3 text-sm font-black text-white focus:outline-none focus:border-amber-400">
+            <option value="1A">1A 班</option>
+            <option value="1B">1B 班</option>
+            <option value="1C">1C 班</option>
+            <option value="1D">1D 班</option>
+            <option value="2A">2A 班</option>
+            <option value="2B">2B 班</option>
+            <option value="2C">2C 班</option>
+            <option value="2D">2D 班</option>
+            <option value="3A">3A 班</option>
+            <option value="3B">3B 班</option>
+            <option value="3C">3C 班</option>
+            <option value="3D">3D 班</option>
+            <option value="4A">4A 班</option>
+            <option value="4B">4B 班</option>
+            <option value="4C">4C 班</option>
+            <option value="4D">4D 班</option>
+            <option value="5A">5A 班</option>
+            <option value="5B">5B 班</option>
+            <option value="5C">5C 班</option>
+            <option value="5D">5D 班</option>
+            <option value="6A">6A 班</option>
+            <option value="6B">6B 班</option>
+            <option value="6C">6C 班</option>
+            <option value="6D">6D 班</option>
+          </select>
+          <input id="studentNicknameInput" type="text" maxlength="8" placeholder="暱稱（最多8字）"
+            class="col-span-3 bg-slate-800 border border-white/15 rounded-2xl px-3.5 py-3 text-sm font-bold text-white placeholder-slate-400 focus:outline-none focus:border-amber-400" />
+        </div>
+
+        <button id="btnSubmitOrnament" onclick="submitOrnament()"
+          class="w-full py-4 rounded-2xl bg-gradient-to-r from-red-600 via-rose-500 to-amber-500 hover:from-red-500 hover:to-amber-400 active:scale-[0.98] text-white font-black text-base sm:text-lg shadow-xl shadow-red-600/30 transition flex items-center justify-center gap-2">
+          <span>🎄</span>
+          <span>掛上聖誕樹！</span>
+          <span>✨</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <!-- ===================================================================== -->
+  <!-- 模式 2：學校大螢幕展示端 (?mode=screen)                                -->
+  <!-- ===================================================================== -->
+  <section id="screenView" class="hidden relative flex-1 w-full overflow-hidden bg-slate-950">
+    <canvas id="screenCanvas" class="block w-full h-full"></canvas>
+
+    <!-- 左上角活動標題與即時統計 -->
+    <div class="pointer-events-none absolute top-4 left-4 sm:top-6 sm:left-6 z-10 flex flex-col gap-2">
+      <div class="bg-slate-900/75 backdrop-blur-md border border-amber-400/30 rounded-3xl px-4 py-3 shadow-2xl">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl sm:text-3xl">🎄</span>
+          <div>
+            <h2 class="text-base sm:text-2xl font-black text-amber-300 tracking-wide drop-shadow">全校聖誕奇蹟樹</h2>
+            <p class="text-[11px] sm:text-xs text-slate-300 font-semibold">
+              已掛上 <span id="screenTotalCount" class="text-amber-300 font-black text-sm sm:text-base">0</span> 件同學親手設計嘅聖誕飾物
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 右上角大螢幕控制列（音樂開關、召喚聖誕老人、隱藏頂部列、全螢幕） -->
+    <div class="absolute top-4 right-4 sm:top-6 sm:right-6 z-20 flex flex-wrap items-center justify-end gap-2">
+      <button onclick="toggleBgm()" id="btnToggleBgm"
+        class="bg-slate-900/80 hover:bg-slate-800 text-amber-200 border border-amber-400/35 px-3.5 py-2.5 rounded-2xl text-xs font-bold backdrop-blur-md transition flex items-center gap-1.5 shadow-lg"
+        title="按 M 鍵切換背景音樂">
+        <span id="bgmIcon">🔇</span>
+        <span id="bgmLabel">開啟聖誕音樂 (M)</span>
+      </button>
+      <button onclick="triggerSantaFlyby(true)"
+        class="bg-red-600/90 hover:bg-red-500 text-white border border-red-300/30 px-3.5 py-2.5 rounded-2xl text-xs font-black backdrop-blur-md transition flex items-center gap-1.5 shadow-lg"
+        title="按 S 鍵召喚聖誕老人">
+        <span>🎅</span>
+        <span>召喚聖誕老人 (S)</span>
+      </button>
+      <button onclick="toggleTopNav()" id="btnToggleNav"
+        class="bg-slate-900/80 hover:bg-slate-800 text-slate-200 border border-white/15 px-3 py-2.5 rounded-2xl text-xs font-bold backdrop-blur-md transition">
+        👁️ 隱藏頂部列
+      </button>
+      <button onclick="toggleFullscreen()"
+        class="bg-amber-400/95 hover:bg-amber-300 text-slate-950 px-3.5 py-2.5 rounded-2xl text-xs font-black shadow-lg transition"
+        title="按 F 鍵切換全螢幕">
+        ⛶ 全螢幕 (F)
+      </button>
+    </div>
+
+    <!-- 新作品登場聚光燈特效彈窗（收到新畫作時於中央放大閃亮顯示 3.5 秒） -->
+    <div id="spotlightModal" class="hidden pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-slate-950/35 backdrop-blur-[2px]">
+      <div id="spotlightCard" class="flex flex-col items-center gap-4 text-center px-6">
+        <div class="relative">
+          <div class="absolute -inset-6 rounded-full bg-amber-400/30 blur-2xl animate-pulse"></div>
+          <img id="spotlightImg" src="" alt="新聖誕飾物" class="relative w-48 h-48 sm:w-64 sm:h-64 object-contain drop-shadow-[0_0_35px_rgba(250,204,21,0.9)]" />
+        </div>
+        <div class="bg-slate-900/95 border-2 border-amber-400/70 px-7 py-3.5 rounded-3xl shadow-2xl">
+          <p class="text-xl sm:text-3xl font-black text-amber-300">
+            ✨ 歡迎 <span id="spotlightCreator" class="text-white underline decoration-amber-400"></span> 嘅作品！ ✨
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部提示 -->
+    <div class="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-10 bg-slate-900/65 backdrop-blur-md border border-white/10 px-4 py-1.5 rounded-full text-[11px] sm:text-xs text-slate-300 whitespace-nowrap">
+      🎨 用 iPad 開啟「iPad 畫畫端」繪製聖誕飾物，作品會即時飛上大螢幕！
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- 模式 3：老師管理後台 (?mode=admin)                                     -->
+  <!-- ===================================================================== -->
+  <section id="adminView" class="hidden flex-1 max-w-6xl w-full mx-auto p-3 sm:p-6 flex flex-col gap-4">
+    <div class="bg-slate-900/90 border border-white/10 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col gap-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-4">
+        <div>
+          <h2 class="text-lg sm:text-xl font-black text-amber-300 flex items-center gap-2">
+            <span>🔐</span><span>老師管理後台（作品審核與備份）</span>
+          </h2>
+          <p class="text-xs text-slate-400 mt-0.5">可即時隱藏、刪除不當作品、補充示範飾物或匯出全部資料備份</p>
+        </div>
+        <div id="adminToolbar" class="hidden flex flex-wrap items-center gap-2">
+          <button onclick="seedDemoOrnaments(true)" class="px-3.5 py-2 rounded-xl bg-emerald-600/85 hover:bg-emerald-500 text-xs font-bold transition">
+            ➕ 補充 6 款示範飾物
+          </button>
+          <button onclick="exportAllAsJSON()" class="px-3.5 py-2 rounded-xl bg-sky-600/85 hover:bg-sky-500 text-xs font-bold transition">
+            💾 匯出資料備份
+          </button>
+          <button onclick="requestClearAllOrnaments()" class="px-3.5 py-2 rounded-xl bg-rose-600/85 hover:bg-rose-500 text-xs font-bold transition">
+            🗑️ 一鍵清空全部
+          </button>
+          <button onclick="lockAdminPanel()" class="px-3.5 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-xs font-bold transition">
+            🔒 鎖定後台
+          </button>
+        </div>
+      </div>
+
+      <!-- 密碼鎖定閘門（可於程式碼頂部修改 ADMIN_PASSCODE，預設為 1234） -->
+      <div id="adminAuthGate" class="py-12 flex flex-col items-center justify-center text-center gap-4">
+        <div class="w-16 h-16 rounded-full bg-amber-400/15 border-2 border-amber-400 flex items-center justify-center text-3xl">
+          🔐
+        </div>
+        <h3 class="text-lg font-black text-white">請輸入老師管理密碼</h3>
+        <p class="text-xs text-slate-400">請向負責老師查詢管理密碼（活動前可於程式碼內自訂）</p>
+        <div class="flex items-center gap-2 max-w-xs w-full">
+          <input id="adminPasscodeInput" type="password" maxlength="16" placeholder="輸入密碼..."
+            onkeydown="if(event.key==='Enter') verifyAdminPasscode()"
+            class="flex-1 bg-slate-800 border border-white/20 rounded-2xl px-4 py-3 text-center text-base font-bold text-white focus:outline-none focus:border-amber-400" />
+          <button onclick="verifyAdminPasscode()" class="px-5 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm transition">
+            解鎖
+          </button>
+        </div>
+      </div>
+
+      <!-- 作品縮圖網格 -->
+      <div id="adminGrid" class="hidden grid grid-cols-2 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-3">
+        <!-- 由 JS 動態生成 -->
+      </div>
+    </div>
+  </section>
+
+  <!-- 自訂確認對話框（取代系統 confirm()） -->
+  <div id="customConfirmModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-white/15 rounded-3xl max-w-sm w-full p-6 shadow-2xl text-center flex flex-col gap-4">
+      <div class="text-3xl">⚠️</div>
+      <h4 id="confirmTitle" class="text-lg font-black text-white">確認操作</h4>
+      <p id="confirmMessage" class="text-xs sm:text-sm text-slate-300"></p>
+      <div class="grid grid-cols-2 gap-3 pt-2">
+        <button onclick="closeCustomConfirm()" class="py-2.5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold text-sm transition">
+          取消
+        </button>
+        <button id="confirmOkBtn" class="py-2.5 rounded-2xl bg-rose-600 hover:bg-rose-500 text-white font-black text-sm transition">
+          確定執行
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 輕量浮動提示 Toast（取代系統 alert()） -->
+  <div id="toastBox" class="pointer-events-none fixed bottom-6 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-300">
+    <div id="toastText" class="bg-slate-900/95 border border-amber-400/50 text-amber-200 px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-bold shadow-2xl whitespace-nowrap">
+    </div>
+  </div>
+
+  <script type="module">
+    // =========================================================================
+    // 1. 系統與雲端資料庫連線設定區段
+    //    預設 USE_FIREBASE = false，使用 localStorage + BroadcastChannel
+    //    即可於本機瀏覽器開啟雙分頁（iPad 畫畫端 + 大螢幕展示端）即時同步演示！
+    //    若需全校跨多部 iPad 連線，請填入 Firebase 設定並將 USE_FIREBASE 改為 true。
+    // =========================================================================
+    const USE_FIREBASE = false;
+    const ADMIN_PASSCODE = '1234'; // 正式活動前請修改此密碼（若用 Firebase 建議配合 Firebase Auth 與安全規則）
+    const MAX_LOCAL_STORED = 80;
+    const MAX_ACTIVE_SPRITES = 80;
+    const MAX_TREE_SPRITES = 45;
+
+    const FIREBASE_CONFIG = {
+      apiKey: "YOUR_FIREBASE_API_KEY",
+      authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+      projectId: "YOUR_PROJECT_ID",
+      storageBucket: "YOUR_PROJECT_ID.appspot.com",
+      messagingSenderId: "YOUR_SENDER_ID",
+      appId: "YOUR_APP_ID"
+    };
+
+    const STORAGE_KEY = 'xmas_miracle_ornaments_v2';
+    const CHANNEL_NAME = 'xmas_miracle_realtime_sync';
+    let broadcastChannel = null;
+    try {
+      broadcastChannel = new BroadcastChannel(CHANNEL_NAME);
+    } catch (e) {
+      // 舊版瀏覽器優雅降級為 storage 事件監聽
+    }
+
+    let firestoreDb = null;
+    let firestoreFns = null;
+    let firestoreUnsubscribe = null;
+    let firestoreSubscribedScope = null; // 'screen' | 'admin' | null
+
+    let ornamentsList = [];
+    let knownOrnamentIds = new Set();
+    let isInitialLoad = true;
+    let currentMode = 'draw';
+    let isAdminUnlocked = false;
+
+    // =========================================================================
+    // 2. 共用工具函式（Toast 提示、自訂確認視窗、XSS 過濾）
+    // =========================================================================
+    let toastTimer = null;
+    window.showToast = function(msg) {
+      const box = document.getElementById('toastBox');
+      const text = document.getElementById('toastText');
+      if (!box || !text) return;
+      text.textContent = msg;
+      box.classList.remove('opacity-0');
+      box.classList.add('opacity-100');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        box.classList.remove('opacity-100');
+        box.classList.add('opacity-0');
+      }, 2800);
+    };
+
+    function openCustomConfirm(title, message, onConfirm) {
+      document.getElementById('confirmTitle').textContent = title;
+      document.getElementById('confirmMessage').textContent = message;
+      const okBtn = document.getElementById('confirmOkBtn');
+      okBtn.onclick = () => {
+        closeCustomConfirm();
+        onConfirm();
+      };
+      document.getElementById('customConfirmModal').classList.remove('hidden');
+    }
+
+    window.closeCustomConfirm = function() {
+      document.getElementById('customConfirmModal').classList.add('hidden');
+    };
+
+    function escapeHTML(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    // 偵測瀏覽器是否支援透明 WebP 壓縮（比 PNG 細約 50-70%，大幅減少儲存體積）
+    const SUPPORTS_WEBP = (() => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = 2;
+        c.height = 2;
+        return c.toDataURL('image/webp').startsWith('data:image/webp');
+      } catch (e) {
+        return false;
+      }
+    })();
+
+    function encodeCanvasImage(canvas) {
+      if (SUPPORTS_WEBP) {
+        const webp = canvas.toDataURL('image/webp', 0.85);
+        if (webp.startsWith('data:image/webp')) return webp;
+      }
+      return canvas.toDataURL('image/png');
+    }
+
+    // =========================================================================
+    // 3. 模式切換與大螢幕視窗控制
+    // =========================================================================
+    window.switchMode = function(mode) {
+      if (!['draw', 'screen', 'admin'].includes(mode)) mode = 'draw';
+      currentMode = mode;
+
+      const drawView = document.getElementById('drawView');
+      const screenView = document.getElementById('screenView');
+      const adminView = document.getElementById('adminView');
+
+      const btnDraw = document.getElementById('navBtnDraw');
+      const btnScreen = document.getElementById('navBtnScreen');
+      const btnAdmin = document.getElementById('navBtnAdmin');
+
+      drawView.classList.add('hidden');
+      screenView.classList.add('hidden');
+      adminView.classList.add('hidden');
+
+      [btnDraw, btnScreen, btnAdmin].forEach(b => {
+        b.classList.remove('bg-red-600', 'bg-emerald-600', 'bg-amber-500', 'text-white', 'text-slate-950', 'shadow-md');
+        b.classList.add('bg-slate-800', 'text-slate-200');
+      });
+
+      if (mode === 'screen') {
+        screenView.classList.remove('hidden');
+        btnScreen.classList.remove('bg-slate-800', 'text-slate-200');
+        btnScreen.classList.add('bg-emerald-600', 'text-white', 'shadow-md');
+        resizeScreenCanvas();
+      } else if (mode === 'admin') {
+        adminView.classList.remove('hidden');
+        btnAdmin.classList.remove('bg-slate-800', 'text-slate-200');
+        btnAdmin.classList.add('bg-amber-500', 'text-slate-950', 'shadow-md');
+        refreshAdminUI();
+      } else {
+        drawView.classList.remove('hidden');
+        btnDraw.classList.remove('bg-slate-800', 'text-slate-200');
+        btnDraw.classList.add('bg-red-600', 'text-white', 'shadow-md');
+        resizeDrawCanvas();
+      }
+
+      // Firebase 模式下按需要管理即時監聽（iPad 畫畫端無須下載全校所有圖片）
+      syncFirestoreSubscription();
+
+      // 同步更新網址列參數方便分享或重新整理保留模式
+      try {
+        const url = new URL(window.location.href);
+        url.searchParams.set('mode', mode);
+        window.history.replaceState({}, '', url);
+      } catch (e) {}
+    };
+
+    window.toggleTopNav = function() {
+      const nav = document.getElementById('topNavBar');
+      const btn = document.getElementById('btnToggleNav');
+      const isHidden = nav.classList.toggle('hidden');
+      btn.textContent = isHidden ? '👁️ 顯示頂部列' : '👁️ 隱藏頂部列';
+      resizeScreenCanvas();
+    };
+
+    window.toggleFullscreen = function() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen?.().catch(() => {
+          showToast('💡 請按鍵盤 F11 進入全螢幕模式');
+        });
+      } else {
+        document.exitFullscreen?.().catch(() => {});
+      }
+    };
+
+    // =========================================================================
+    // 4. iPad 畫畫端（6 款聖誕飾物外框、source-atop 遮罩、Undo、貼紙印章、Retina 支援）
+    // =========================================================================
+    const ORNAMENT_SHAPES = [
+      { id: 'bauble', label: '聖誕波', icon: '🔴' },
+      { id: 'stocking', label: '聖誕襪', icon: '🧦' },
+      { id: 'star', label: '星星', icon: '⭐' },
+      { id: 'gingerbread', label: '薑餅人', icon: '🍪' },
+      { id: 'reindeer', label: '麋鹿', icon: '🦌' },
+      { id: 'snowman', label: '雪人', icon: '⛄' }
+    ];
+
+    const XMAS_COLORS = [
+      { hex: '#ef4444', name: '聖誕紅' },
+      { hex: '#16a34a', name: '冬青綠' },
+      { hex: '#facc15', name: '星光金' },
+      { hex: '#ffffff', name: '純雪白' },
+      { hex: '#38bdf8', name: '冰晶藍' },
+      { hex: '#a855f7', name: '夢幻紫' },
+      { hex: '#f97316', name: '暖心橙' },
+      { hex: '#78350f', name: '薑餅啡' }
+    ];
+
+    // 每款飾物頂部金屬扣與吊環嘅精準定位（以 300x300 為基準）
+    const SHAPE_CAP_ANCHORS = {
+      bauble:      { capX: 150, capY: 54, ringY: 42, cord: false },
+      stocking:    { capX: 136, capY: 58, ringY: 46, cord: false },
+      star:        { capX: 150, capY: 40, ringY: 28, cord: false },
+      gingerbread: { capX: 150, capY: 52, ringY: 40, cord: false },
+      snowman:     { capX: 150, capY: 60, ringY: 48, cord: false },
+      reindeer:    { capX: 150, capY: 110, ringY: 40, cord: true }
+    };
+
+    let selectedShape = 'bauble';
+    let currentColor = '#ef4444';
+    let currentBrushSize = 6;
+    let isEraser = false;
+    let isDrawing = false;
+    let hasUserDrawn = false;
+    let lastPoint = null;
+    let undoStack = [];
+    let drawLogicalSize = 390;
+
+    const drawCanvas = document.getElementById('drawCanvas');
+    const drawCtx = drawCanvas.getContext('2d');
+
+    // 離屏筆觸層（固定 560x560 高解析度，確保縮放視窗唔會遺失筆畫）
+    const INTERNAL_DRAW_SIZE = 560;
+    const strokeCanvas = document.createElement('canvas');
+    strokeCanvas.width = INTERNAL_DRAW_SIZE;
+    strokeCanvas.height = INTERNAL_DRAW_SIZE;
+    const strokeCtx = strokeCanvas.getContext('2d');
+
+    // 離屏遮罩合成層（用以輸出無內部接縫嘅純外框金邊）
+    const maskCanvas = document.createElement('canvas');
+    maskCanvas.width = INTERNAL_DRAW_SIZE;
+    maskCanvas.height = INTERNAL_DRAW_SIZE;
+    const maskCtx = maskCanvas.getContext('2d');
+
+    function initDrawUI() {
+      const shapeGrid = document.getElementById('shapeSelectorGrid');
+      shapeGrid.innerHTML = ORNAMENT_SHAPES.map(sh => `
+        <button onclick="selectOrnamentShape('${sh.id}')" data-shape="${sh.id}"
+          class="shape-btn py-2 px-1 rounded-2xl border-2 ${sh.id === selectedShape ? 'bg-amber-400/20 border-amber-400 text-amber-200' : 'bg-slate-800/90 border-white/10 text-slate-300 hover:border-white/25'} flex flex-col items-center justify-center gap-0.5 transition">
+          <span class="text-lg sm:text-xl leading-none">${sh.icon}</span>
+          <span class="text-[10px] sm:text-xs font-bold truncate w-full text-center">${sh.label}</span>
+        </button>
+      `).join('');
+
+      const colorGrid = document.getElementById('colorPaletteGrid');
+      colorGrid.innerHTML = XMAS_COLORS.map(c => `
+        <button onclick="selectBrushColor('${c.hex}', this)" aria-label="${c.name}"
+          style="background-color: ${c.hex};"
+          class="color-btn aspect-square rounded-2xl border-2 ${c.hex === currentColor ? 'border-white scale-110 ring-2 ring-amber-400' : 'border-slate-700'} shadow-md transition transform">
+        </button>
+      `).join('');
+
+      bindCanvasPointerEvents();
+      resetShapeBaseFill(true);
+      resizeDrawCanvas();
+    }
+
+    function applyShapeSelection(shapeId) {
+      selectedShape = shapeId;
+      const shapeObj = ORNAMENT_SHAPES.find(s => s.id === shapeId);
+      document.getElementById('currentShapeName').textContent = shapeObj ? shapeObj.label : '';
+      document.querySelectorAll('.shape-btn').forEach(btn => {
+        const active = btn.dataset.shape === shapeId;
+        btn.className = `shape-btn py-2 px-1 rounded-2xl border-2 ${active ? 'bg-amber-400/20 border-amber-400 text-amber-200' : 'bg-slate-800/90 border-white/10 text-slate-300 hover:border-white/25'} flex flex-col items-center justify-center gap-0.5 transition`;
+      });
+      resetShapeBaseFill(true);
+      renderDrawCanvas();
+    }
+
+    window.selectOrnamentShape = function(shapeId) {
+      if (shapeId === selectedShape) return;
+      if (hasUserDrawn) {
+        openCustomConfirm(
+          '切換飾物形狀？',
+          '換新嘅飾物形狀會清空你而家畫緊嘅圖案，確定要切換嗎？',
+          () => applyShapeSelection(shapeId)
+        );
+      } else {
+        applyShapeSelection(shapeId);
+      }
+    };
+
+    window.selectBrushColor = function(hex, btnEl) {
+      currentColor = hex;
+      isEraser = false;
+      document.getElementById('btnEraser').classList.remove('border-amber-400', 'bg-amber-400/20');
+      document.querySelectorAll('.color-btn').forEach(b => {
+        b.classList.remove('border-white', 'scale-110', 'ring-2', 'ring-amber-400');
+        b.classList.add('border-slate-700');
+      });
+      if (btnEl) {
+        btnEl.classList.remove('border-slate-700');
+        btnEl.classList.add('border-white', 'scale-110', 'ring-2', 'ring-amber-400');
+      }
+    };
+
+    window.setBrushSize = function(size, btnEl) {
+      currentBrushSize = size;
+      isEraser = false;
+      document.getElementById('btnEraser').classList.remove('border-amber-400', 'bg-amber-400/20');
+      document.querySelectorAll('.brush-size-btn').forEach(b => {
+        b.classList.remove('border-amber-400');
+        b.classList.add('border-transparent');
+      });
+      if (btnEl) {
+        btnEl.classList.remove('border-transparent');
+        btnEl.classList.add('border-amber-400');
+      }
+    };
+
+    window.toggleEraser = function() {
+      isEraser = !isEraser;
+      const btn = document.getElementById('btnEraser');
+      if (isEraser) {
+        btn.classList.add('border-amber-400', 'bg-amber-400/20');
+      } else {
+        btn.classList.remove('border-amber-400', 'bg-amber-400/20');
+      }
+    };
+
+    function getDefaultBaseColor(shapeId) {
+      const defaults = {
+        bauble: '#dc2626',
+        stocking: '#e11d48',
+        star: '#facc15',
+        gingerbread: '#b45309',
+        reindeer: '#92400e',
+        snowman: '#f8fafc'
+      };
+      return defaults[shapeId] || '#ffffff';
+    }
+
+    function resetShapeBaseFill(clearUndo = true) {
+      if (clearUndo) {
+        undoStack = [];
+      }
+      hasUserDrawn = false;
+      strokeCtx.clearRect(0, 0, INTERNAL_DRAW_SIZE, INTERNAL_DRAW_SIZE);
+      strokeCtx.save();
+      buildOrnamentPath(strokeCtx, selectedShape, INTERNAL_DRAW_SIZE);
+      strokeCtx.fillStyle = getDefaultBaseColor(selectedShape);
+      strokeCtx.fill();
+      strokeCtx.restore();
+    }
+
+    window.clearDrawingCanvas = function(notify = false) {
+      saveUndoSnapshot();
+      resetShapeBaseFill(false); // 保留 Undo 歷史，方便誤按「重畫」時按「復原」救回！
+      renderDrawCanvas();
+      if (notify) showToast('🧹 已重設飾物底色，如誤按可撳「復原」！');
+    };
+
+    function saveUndoSnapshot() {
+      if (undoStack.length >= 20) undoStack.shift();
+      undoStack.push({
+        imageData: strokeCtx.getImageData(0, 0, INTERNAL_DRAW_SIZE, INTERNAL_DRAW_SIZE),
+        hasUserDrawn
+      });
+    }
+
+    window.undoStroke = function() {
+      if (undoStack.length === 0) {
+        showToast('💡 已經係最最初狀態啦');
+        return;
+      }
+      const prev = undoStack.pop();
+      strokeCtx.putImageData(prev.imageData, 0, 0);
+      hasUserDrawn = prev.hasUserDrawn;
+      renderDrawCanvas();
+    };
+
+    /**
+     * 建立 6 款聖誕飾物外框向量路徑（基準尺寸為 size x size）
+     */
+    function buildOrnamentPath(ctx, shapeId, size) {
+      const s = size / 300;
+      const cx = size / 2;
+      const cy = size / 2 + 10 * s;
+      ctx.beginPath();
+
+      if (shapeId === 'bauble') {
+        ctx.arc(cx, cy, 98 * s, 0, Math.PI * 2);
+      } else if (shapeId === 'star') {
+        const spikes = 5;
+        const outerR = 112 * s;
+        const innerR = 50 * s;
+        let rot = (Math.PI / 2) * 3;
+        ctx.moveTo(cx, cy - outerR);
+        for (let i = 0; i < spikes; i++) {
+          ctx.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+          rot += Math.PI / spikes;
+          ctx.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+          rot += Math.PI / spikes;
+        }
+        ctx.closePath();
+      } else if (shapeId === 'stocking') {
+        ctx.save();
+        ctx.translate(cx - 10 * s, cy - 6 * s);
+        ctx.moveTo(-42 * s, -88 * s);
+        ctx.lineTo(34 * s, -88 * s);
+        ctx.lineTo(34 * s, 14 * s);
+        ctx.quadraticCurveTo(36 * s, 32 * s, 68 * s, 38 * s);
+        ctx.arc(68 * s, 66 * s, 28 * s, -Math.PI / 2, Math.PI / 2);
+        ctx.lineTo(-16 * s, 94 * s);
+        ctx.quadraticCurveTo(-48 * s, 94 * s, -48 * s, 54 * s);
+        ctx.lineTo(-42 * s, -88 * s);
+        ctx.closePath();
+        ctx.restore();
+      } else if (shapeId === 'gingerbread') {
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.arc(0, -64 * s, 36 * s, 0, Math.PI * 2);
+        ctx.moveTo(-24 * s, -32 * s);
+        ctx.lineTo(-76 * s, -22 * s);
+        ctx.arc(-76 * s, -6 * s, 16 * s, -Math.PI / 2, Math.PI / 2, true);
+        ctx.lineTo(-32 * s, 12 * s);
+        ctx.lineTo(-48 * s, 82 * s);
+        ctx.arc(-32 * s, 86 * s, 17 * s, Math.PI, 0, true);
+        ctx.lineTo(0, 44 * s);
+        ctx.lineTo(15 * s, 86 * s);
+        ctx.arc(32 * s, 86 * s, 17 * s, Math.PI, 0, true);
+        ctx.lineTo(32 * s, 12 * s);
+        ctx.lineTo(76 * s, 10 * s);
+        ctx.arc(76 * s, -6 * s, 16 * s, Math.PI / 2, -Math.PI / 2, true);
+        ctx.lineTo(24 * s, -32 * s);
+        ctx.closePath();
+        ctx.restore();
+      } else if (shapeId === 'snowman') {
+        ctx.arc(cx, cy - 46 * s, 46 * s, 0, Math.PI * 2);
+        ctx.moveTo(cx + 68 * s, cy + 46 * s);
+        ctx.arc(cx, cy + 46 * s, 68 * s, 0, Math.PI * 2);
+      } else if (shapeId === 'reindeer') {
+        ctx.save();
+        ctx.translate(cx, cy + 16 * s);
+        ctx.arc(0, 14 * s, 72 * s, 0, Math.PI * 2);
+        // 左鹿角（完整閉合路徑）
+        ctx.moveTo(-36 * s, -46 * s);
+        ctx.lineTo(-56 * s, -104 * s);
+        ctx.lineTo(-42 * s, -110 * s);
+        ctx.lineTo(-26 * s, -72 * s);
+        ctx.lineTo(-14 * s, -96 * s);
+        ctx.lineTo(-2 * s, -90 * s);
+        ctx.lineTo(-18 * s, -52 * s);
+        ctx.closePath();
+        // 右鹿角（完整閉合路徑）
+        ctx.moveTo(36 * s, -46 * s);
+        ctx.lineTo(56 * s, -104 * s);
+        ctx.lineTo(42 * s, -110 * s);
+        ctx.lineTo(26 * s, -72 * s);
+        ctx.lineTo(14 * s, -96 * s);
+        ctx.lineTo(2 * s, -90 * s);
+        ctx.lineTo(18 * s, -52 * s);
+        ctx.closePath();
+        ctx.restore();
+      }
+    }
+
+    /**
+     * 將飾物合成到目標 ctx：
+     * 1. 先繪製貼合外框嘅金色吊環與細繩
+     * 2. 先畫較粗外框描邊，再將 source-atop 遮罩圖案疊上，自然隱藏雪人頸部／薑餅人／鹿角內部重疊線
+     * 3. 最後疊加金屬扣令飾物立體逼真
+     */
+    function compositeOrnament(targetCtx, shapeId, sourceCanvas, size) {
+      const s = size / 300;
+      const anchor = SHAPE_CAP_ANCHORS[shapeId] || SHAPE_CAP_ANCHORS.bauble;
+      const capX = anchor.capX * s;
+      const capY = anchor.capY * s;
+      const ringY = anchor.ringY * s;
+
+      // 準備遮罩後嘅飾物內部圖層
+      maskCtx.clearRect(0, 0, INTERNAL_DRAW_SIZE, INTERNAL_DRAW_SIZE);
+      maskCtx.save();
+      buildOrnamentPath(maskCtx, shapeId, INTERNAL_DRAW_SIZE);
+      maskCtx.fillStyle = '#ffffff';
+      maskCtx.fill();
+      maskCtx.globalCompositeOperation = 'source-atop';
+      maskCtx.drawImage(sourceCanvas, 0, 0, INTERNAL_DRAW_SIZE, INTERNAL_DRAW_SIZE);
+      maskCtx.restore();
+
+      // 1. 吊環與吊繩（於飾物後方）
+      targetCtx.save();
+      targetCtx.strokeStyle = '#fbbf24';
+      targetCtx.lineWidth = 4.5 * s;
+      targetCtx.lineCap = 'round';
+      if (anchor.cord) {
+        targetCtx.beginPath();
+        targetCtx.moveTo(capX, ringY + 9 * s);
+        targetCtx.lineTo(capX, capY + 2 * s);
+        targetCtx.stroke();
+      }
+      targetCtx.beginPath();
+      targetCtx.arc(capX, ringY, 10 * s, 0, Math.PI * 2);
+      targetCtx.stroke();
+      targetCtx.restore();
+
+      // 2. 純外輪廓金色描邊（雙倍線寬畫於底層，內半邊會被飾物主體蓋住）
+      targetCtx.save();
+      buildOrnamentPath(targetCtx, shapeId, size);
+      targetCtx.strokeStyle = '#fde68a';
+      targetCtx.lineWidth = 11 * s;
+      targetCtx.lineJoin = 'round';
+      targetCtx.lineCap = 'round';
+      targetCtx.stroke();
+      targetCtx.restore();
+
+      // 3. 疊上遮罩好嘅畫作主體
+      targetCtx.drawImage(maskCanvas, 0, 0, size, size);
+
+      // 4. 貼合飾物頂部嘅金色金屬扣
+      targetCtx.save();
+      const capW = 26 * s;
+      const capH = 11 * s;
+      targetCtx.fillStyle = '#f59e0b';
+      targetCtx.strokeStyle = '#fde68a';
+      targetCtx.lineWidth = 1.8 * s;
+      targetCtx.beginPath();
+      if (targetCtx.roundRect) {
+        targetCtx.roundRect(capX - capW / 2, capY, capW, capH, 3 * s);
+      } else {
+        targetCtx.rect(capX - capW / 2, capY, capW, capH);
+      }
+      targetCtx.fill();
+      targetCtx.stroke();
+      targetCtx.restore();
+    }
+
+    function renderDrawCanvas() {
+      if (!drawLogicalSize) return;
+      drawCtx.clearRect(0, 0, drawLogicalSize, drawLogicalSize);
+      compositeOrnament(drawCtx, selectedShape, strokeCanvas, drawLogicalSize);
+    }
+
+    function resizeDrawCanvas() {
+      const rect = drawCanvas.parentElement?.getBoundingClientRect();
+      if (!rect || rect.width === 0) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      drawLogicalSize = Math.round(rect.width);
+      drawCanvas.width = Math.round(drawLogicalSize * dpr);
+      drawCanvas.height = Math.round(drawLogicalSize * dpr);
+      drawCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderDrawCanvas();
+    }
+
+    function getCanvasCoords(e) {
+      const rect = drawCanvas.getBoundingClientRect();
+      const scaleX = INTERNAL_DRAW_SIZE / rect.width;
+      const scaleY = INTERNAL_DRAW_SIZE / rect.height;
+      return {
+        x: (e.clientX - rect.left) * scaleX,
+        y: (e.clientY - rect.top) * scaleY
+      };
+    }
+
+    function bindCanvasPointerEvents() {
+      drawCanvas.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        drawCanvas.setPointerCapture(e.pointerId);
+        saveUndoSnapshot();
+        isDrawing = true;
+        hasUserDrawn = true;
+        lastPoint = getCanvasCoords(e);
+        drawStrokeSegment(lastPoint, lastPoint);
+      });
+
+      drawCanvas.addEventListener('pointermove', (e) => {
+        if (!isDrawing) return;
+        e.preventDefault();
+        const pt = getCanvasCoords(e);
+        drawStrokeSegment(lastPoint, pt);
+        lastPoint = pt;
+      });
+
+      const endStroke = (e) => {
+        if (!isDrawing) return;
+        isDrawing = false;
+        lastPoint = null;
+        try { drawCanvas.releasePointerCapture(e.pointerId); } catch (err) {}
+      };
+      drawCanvas.addEventListener('pointerup', endStroke);
+      drawCanvas.addEventListener('pointercancel', endStroke);
+    }
+
+    function drawStrokeSegment(p1, p2) {
+      const strokeColor = isEraser ? getDefaultBaseColor(selectedShape) : currentColor;
+      const radius = (currentBrushSize * 1.8) / 2;
+
+      strokeCtx.save();
+      strokeCtx.lineCap = 'round';
+      strokeCtx.lineJoin = 'round';
+      strokeCtx.lineWidth = currentBrushSize * 1.8;
+      strokeCtx.strokeStyle = strokeColor;
+      strokeCtx.fillStyle = strokeColor;
+
+      // 修正 iPadOS Safari 單點零長度 lineTo 可能唔渲染嘅問題
+      if (Math.hypot(p2.x - p1.x, p2.y - p1.y) < 0.5) {
+        strokeCtx.beginPath();
+        strokeCtx.arc(p1.x, p1.y, radius, 0, Math.PI * 2);
+        strokeCtx.fill();
+      } else {
+        strokeCtx.beginPath();
+        strokeCtx.moveTo(p1.x, p1.y);
+        strokeCtx.lineTo(p2.x, p2.y);
+        strokeCtx.stroke();
+      }
+      strokeCtx.restore();
+
+      renderDrawCanvas();
+    }
+
+    /**
+     * 尋找保證落喺飾物安全範圍內部嘅貼紙座標（避免細窄形狀蓋到出界隱形）
+     */
+    function findSafePointInOrnament(shapeId) {
+      const testCtx = maskCtx;
+      buildOrnamentPath(testCtx, shapeId, INTERNAL_DRAW_SIZE);
+
+      const margin = 26;
+      for (let attempt = 0; attempt < 40; attempt++) {
+        const x = INTERNAL_DRAW_SIZE * (0.2 + Math.random() * 0.6);
+        const y = INTERNAL_DRAW_SIZE * (0.2 + Math.random() * 0.65);
+        if (
+          testCtx.isPointInPath(x, y) &&
+          testCtx.isPointInPath(x - margin, y) &&
+          testCtx.isPointInPath(x + margin, y) &&
+          testCtx.isPointInPath(x, y - margin) &&
+          testCtx.isPointInPath(x, y + margin)
+        ) {
+          return { x, y };
+        }
+      }
+      // 後備：單點檢測
+      for (let attempt = 0; attempt < 25; attempt++) {
+        const x = INTERNAL_DRAW_SIZE * (0.28 + Math.random() * 0.44);
+        const y = INTERNAL_DRAW_SIZE * (0.28 + Math.random() * 0.48);
+        if (testCtx.isPointInPath(x, y)) return { x, y };
+      }
+      return { x: INTERNAL_DRAW_SIZE / 2, y: INTERNAL_DRAW_SIZE / 2 + 24 };
+    }
+
+    window.stampSticker = function(emoji) {
+      saveUndoSnapshot();
+      hasUserDrawn = true;
+      const pt = findSafePointInOrnament(selectedShape);
+
+      strokeCtx.save();
+      strokeCtx.font = '60px sans-serif';
+      strokeCtx.textAlign = 'center';
+      strokeCtx.textBaseline = 'middle';
+      strokeCtx.translate(pt.x, pt.y);
+      strokeCtx.rotate((Math.random() - 0.5) * 0.45);
+      strokeCtx.fillText(emoji, 0, 0);
+      strokeCtx.restore();
+
+      renderDrawCanvas();
+    };
+
+    /**
+     * 將完成作品壓縮匯出為 280x280 透明底 WebP（若瀏覽器不支援則自動回退 PNG）
+     */
+    function exportCompressedOrnamentImage(shapeId = selectedShape, srcCanvas = strokeCanvas) {
+      const outSize = 280;
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outSize;
+      outCanvas.height = outSize;
+      const outCtx = outCanvas.getContext('2d');
+
+      compositeOrnament(outCtx, shapeId, srcCanvas, outSize);
+      return encodeCanvasImage(outCanvas);
+    }
+
+    // =========================================================================
+    // 5. 純 Web Audio API 聖誕八音盒背景音樂與音效引擎（零外部 MP3 依賴）
+    // =========================================================================
+    class ChristmasAudioEngine {
+      constructor() {
+        this.ctx = null;
+        this.masterGain = null;
+        this.isPlaying = false;
+        this.noteTimer = null;
+        this.songIndex = 0;
+        this.noteIndex = 0;
+
+        const N = {
+          C4: 261.63, D4: 293.66, E4: 329.63, F4: 349.23, Fs4: 369.99,
+          G4: 392.00, A4: 440.00, B4: 493.88,
+          C5: 523.25, D5: 587.33, E5: 659.25, F5: 698.46, G5: 783.99, A5: 880.00
+        };
+
+        // 三首經典聖誕八音盒旋律循環 [頻率, 拍數]
+        this.songs = [
+          // 1. Jingle Bells (C major)
+          [
+            [N.E5, 1], [N.E5, 1], [N.E5, 2],
+            [N.E5, 1], [N.E5, 1], [N.E5, 2],
+            [N.E5, 1], [N.G5, 1], [N.C5, 1.5], [N.D5, 0.5], [N.E5, 4],
+            [N.F5, 1], [N.F5, 1], [N.F5, 1.5], [N.F5, 0.5],
+            [N.F5, 1], [N.E5, 1], [N.E5, 1], [N.E5, 0.5], [N.E5, 0.5],
+            [N.E5, 1], [N.D5, 1], [N.D5, 1], [N.E5, 1], [N.D5, 2], [N.G5, 2],
+            [N.E5, 1], [N.E5, 1], [N.E5, 2],
+            [N.E5, 1], [N.E5, 1], [N.E5, 2],
+            [N.E5, 1], [N.G5, 1], [N.C5, 1.5], [N.D5, 0.5], [N.E5, 4],
+            [N.F5, 1], [N.F5, 1], [N.F5, 1.5], [N.F5, 0.5],
+            [N.F5, 1], [N.E5, 1], [N.E5, 1], [N.E5, 0.5], [N.E5, 0.5],
+            [N.G5, 1], [N.G5, 1], [N.F5, 1], [N.D5, 1], [N.C5, 4]
+          ],
+          // 2. We Wish You a Merry Christmas (G major — 正確使用 F#4)
+          [
+            [N.D4, 1], [N.G4, 1], [N.G4, 0.5], [N.A4, 0.5], [N.G4, 0.5], [N.Fs4, 0.5],
+            [N.E4, 1], [N.E4, 1], [N.E4, 1],
+            [N.A4, 1], [N.A4, 0.5], [N.B4, 0.5], [N.A4, 0.5], [N.G4, 0.5],
+            [N.Fs4, 1], [N.D4, 1], [N.D4, 1],
+            [N.B4, 1], [N.B4, 0.5], [N.C5, 0.5], [N.B4, 0.5], [N.A4, 0.5],
+            [N.G4, 1], [N.E4, 1], [N.D4, 0.5], [N.D4, 0.5],
+            [N.E4, 1], [N.A4, 1], [N.Fs4, 1], [N.G4, 3]
+          ],
+          // 3. Silent Night 平安夜 (C major)
+          [
+            [N.G4, 1.5], [N.A4, 0.5], [N.G4, 1], [N.E4, 3],
+            [N.G4, 1.5], [N.A4, 0.5], [N.G4, 1], [N.E4, 3],
+            [N.D5, 2], [N.D5, 1], [N.B4, 3],
+            [N.C5, 2], [N.C5, 1], [N.G4, 3],
+            [N.A4, 2], [N.A4, 1], [N.C5, 1.5], [N.B4, 0.5], [N.A4, 1],
+            [N.G4, 1.5], [N.A4, 0.5], [N.G4, 1], [N.E4, 3],
+            [N.D5, 2], [N.D5, 1], [N.F5, 1.5], [N.D5, 0.5], [N.B4, 1],
+            [N.C5, 3], [N.E5, 3],
+            [N.C5, 1.5], [N.G4, 0.5], [N.E4, 1], [N.G4, 1.5], [N.F4, 0.5], [N.D4, 1], [N.C4, 4]
+          ]
+        ];
+      }
+
+      ensureContext() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return false;
+          this.ctx = new AudioCtx();
+          this.masterGain = this.ctx.createGain();
+          this.masterGain.gain.value = 0.28;
+          this.masterGain.connect(this.ctx.destination);
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        return true;
+      }
+
+      playCelestaNote(freq, durationSec) {
+        if (!this.ctx || !freq || freq <= 0) return;
+        const now = this.ctx.currentTime;
+
+        const osc1 = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const noteGain = this.ctx.createGain();
+        const harmonicGain = this.ctx.createGain();
+
+        osc1.type = 'sine';
+        osc1.frequency.setValueAtTime(freq, now);
+
+        osc2.type = 'triangle';
+        osc2.frequency.setValueAtTime(freq * 2, now);
+        harmonicGain.gain.value = 0.14;
+
+        noteGain.gain.setValueAtTime(0.0001, now);
+        noteGain.gain.linearRampToValueAtTime(0.32, now + 0.025);
+        noteGain.gain.exponentialRampToValueAtTime(0.0008, now + Math.max(durationSec * 1.45, 0.45));
+
+        osc1.connect(noteGain);
+        osc2.connect(harmonicGain);
+        harmonicGain.connect(noteGain);
+        noteGain.connect(this.masterGain);
+
+        osc1.start(now);
+        osc2.start(now);
+        const stopAt = now + Math.max(durationSec * 1.5, 0.5);
+        osc1.stop(stopAt);
+        osc2.stop(stopAt);
+      }
+
+      scheduleNextNote() {
+        if (!this.isPlaying) return;
+        const song = this.songs[this.songIndex];
+        const [freq, beats] = song[this.noteIndex];
+        const dur = beats * 0.42;
+
+        this.playCelestaNote(freq, dur);
+
+        this.noteIndex++;
+        if (this.noteIndex >= song.length) {
+          this.noteIndex = 0;
+          this.songIndex = (this.songIndex + 1) % this.songs.length;
+          this.noteTimer = setTimeout(() => this.scheduleNextNote(), (dur + 1.4) * 1000);
+        } else {
+          this.noteTimer = setTimeout(() => this.scheduleNextNote(), dur * 1000);
+        }
+      }
+
+      startBgm() {
+        if (!this.ensureContext()) return;
+        if (this.isPlaying) return;
+        this.isPlaying = true;
+        this.updateBgmButtonUI();
+        this.scheduleNextNote();
+      }
+
+      stopBgm() {
+        this.isPlaying = false;
+        clearTimeout(this.noteTimer);
+        this.updateBgmButtonUI();
+      }
+
+      toggleBgm() {
+        if (this.isPlaying) {
+          this.stopBgm();
+          showToast('🔇 已暫停聖誕背景音樂與大螢幕音效');
+        } else {
+          this.startBgm();
+          showToast('🎵 已開啟溫馨聖誕八音盒音樂');
+        }
+      }
+
+      updateBgmButtonUI() {
+        const icon = document.getElementById('bgmIcon');
+        const label = document.getElementById('bgmLabel');
+        if (!icon || !label) return;
+        if (this.isPlaying) {
+          icon.textContent = '🎵';
+          label.textContent = '音樂播放中 (M)';
+        } else {
+          icon.textContent = '🔇';
+          label.textContent = '開啟聖誕音樂 (M)';
+        }
+      }
+
+      // 收到或送出新飾物時播放清脆歡樂和弦音效（大螢幕受靜音開關控制，iPad 手動送出時總是播放）
+      playArrivalChime(forcePlay = false) {
+        if (!forcePlay && !this.isPlaying) return;
+        if (!this.ensureContext()) return;
+        const chord = [523.25, 659.25, 783.99, 1046.50];
+        chord.forEach((f, idx) => {
+          setTimeout(() => this.playCelestaNote(f, 0.35), idx * 85);
+        });
+      }
+
+      // 聖誕老人鹿車飛過時嘅雪橇鈴鐺音效（自動飛過遵守音樂開關，手動召喚可即時響鈴）
+      playSleighBells(forcePlay = false) {
+        if (!forcePlay && !this.isPlaying) return;
+        if (!this.ensureContext()) return;
+        const now = this.ctx.currentTime;
+        for (let i = 0; i < 10; i++) {
+          const t = now + i * 0.14;
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(2400 + (i % 3) * 320 + Math.random() * 120, t);
+          gain.gain.setValueAtTime(0.0001, t);
+          gain.gain.linearRampToValueAtTime(0.08, t + 0.01);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.16);
+          osc.connect(gain);
+          gain.connect(this.masterGain);
+          osc.start(t);
+          osc.stop(t + 0.18);
+        }
+      }
+    }
+
+    const xmasAudio = new ChristmasAudioEngine();
+    window.toggleBgm = () => xmasAudio.toggleBgm();
+
+    // =========================================================================
+    // 6. 提交作品與即時資料同步（支援 Firebase Firestore 或 localStorage + BroadcastChannel）
+    // =========================================================================
+    function saveLocalOrnaments(nextList) {
+      let candidate = nextList.slice(0, MAX_LOCAL_STORED);
+      while (candidate.length >= 0) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(candidate));
+          if (broadcastChannel) {
+            broadcastChannel.postMessage({ type: 'SYNC_UPDATED' });
+          }
+          return candidate;
+        } catch (err) {
+          // 遇到 5MB QuotaExceededError 時，自動保留最新作品並移除最舊一筆重試
+          if (candidate.length > 1) {
+            candidate = candidate.slice(0, candidate.length - 1);
+          } else {
+            throw err;
+          }
+        }
+      }
+      return candidate;
+    }
+
+    let isSubmitting = false;
+
+    window.submitOrnament = async function() {
+      if (isSubmitting) return;
+      isSubmitting = true;
+
+      const btn = document.getElementById('btnSubmitOrnament');
+      btn.disabled = true;
+
+      const classVal = document.getElementById('studentClassSelect').value;
+      const nickRaw = document.getElementById('studentNicknameInput').value.trim();
+      const creatorLabel = nickRaw ? `${classVal} ${nickRaw}` : `${classVal} 小畫家`;
+      const imageData = exportCompressedOrnamentImage();
+
+      const newRecord = {
+        id: 'orn_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        shape: selectedShape,
+        creator: creatorLabel,
+        imageData: imageData,
+        hidden: false,
+        createdAt: Date.now()
+      };
+
+      let submitSuccess = false;
+
+      try {
+        if (USE_FIREBASE && firestoreDb && firestoreFns) {
+          const { collection, addDoc } = firestoreFns;
+          await addDoc(collection(firestoreDb, 'ornaments'), newRecord);
+        } else {
+          // 先嘗試寫入儲存空間，成功後才更新記憶體狀態
+          const savedList = saveLocalOrnaments([newRecord, ...ornamentsList]);
+          handleOrnamentsUpdated(savedList);
+        }
+        submitSuccess = true;
+      } catch (err) {
+        console.error('提交作品失敗:', err);
+        showToast('⚠️ 傳送或儲存失敗（空間已滿或網絡中斷），作品已為你保留，請再試一次！');
+      }
+
+      if (submitSuccess) {
+        xmasAudio.playArrivalChime(true);
+        const flyOverlay = document.getElementById('flyingOverlay');
+        const flyImg = document.getElementById('flyingPreviewImg');
+        flyImg.src = imageData;
+        flyImg.classList.remove('animate-fly-sky');
+        void flyImg.offsetWidth;
+        flyOverlay.classList.remove('hidden');
+        flyImg.classList.add('animate-fly-sky');
+
+        showToast(`🎉 太棒啦！${creatorLabel} 嘅飾物已經飛上大螢幕！`);
+
+        setTimeout(() => {
+          flyOverlay.classList.add('hidden');
+          document.getElementById('studentNicknameInput').value = '';
+          resetShapeBaseFill(true);
+          renderDrawCanvas();
+          btn.disabled = false;
+          isSubmitting = false;
+        }, 1150);
+      } else {
+        btn.disabled = false;
+        isSubmitting = false;
+      }
+    };
+
+    function syncFirestoreSubscription() {
+      if (!USE_FIREBASE || !firestoreDb || !firestoreFns) return;
+
+      // iPad 畫畫端毋須即時下載全校圖片，節省流量與讀取費用
+      const desiredScope = currentMode === 'draw' ? null : currentMode;
+      if (desiredScope === firestoreSubscribedScope) return;
+
+      if (firestoreUnsubscribe) {
+        firestoreUnsubscribe();
+        firestoreUnsubscribe = null;
+      }
+      firestoreSubscribedScope = desiredScope;
+
+      if (!desiredScope) return;
+
+      const { collection, onSnapshot, query, orderBy, limit } = firestoreFns;
+      const q = desiredScope === 'screen'
+        ? query(collection(firestoreDb, 'ornaments'), orderBy('createdAt', 'desc'), limit(MAX_ACTIVE_SPRITES))
+        : query(collection(firestoreDb, 'ornaments'), orderBy('createdAt', 'desc'), limit(200));
+
+      isInitialLoad = true;
+      firestoreUnsubscribe = onSnapshot(q, (snapshot) => {
+        const list = [];
+        snapshot.forEach(d => list.push({ _docId: d.id, ...d.data() }));
+        handleOrnamentsUpdated(list);
+      }, (err) => {
+        console.error('Firestore 同步錯誤:', err);
+      });
+    }
+
+    async function initDataSync() {
+      if (USE_FIREBASE) {
+        try {
+          const { initializeApp } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js');
+          const {
+            getFirestore, collection, addDoc, onSnapshot, query, orderBy, limit,
+            deleteDoc, updateDoc, getDocs, doc
+          } = await import('https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js');
+
+          const app = initializeApp(FIREBASE_CONFIG);
+          firestoreDb = getFirestore(app);
+          firestoreFns = {
+            collection, addDoc, onSnapshot, query, orderBy, limit,
+            deleteDoc, updateDoc, getDocs, doc
+          };
+
+          syncFirestoreSubscription();
+          return;
+        } catch (err) {
+          console.error('Firebase 初始化失敗，自動切換為本機同步模式:', err);
+        }
+      }
+
+      // 預設：本機 localStorage + BroadcastChannel 雙分頁即時同步
+      const loadLocal = () => {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw === null) {
+            // 僅於首次啟用（尚無任何儲存紀錄）時載入示範飾物；老師清空後為 [] 唔會強制復活
+            seedDemoOrnaments(false);
+            return;
+          }
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            handleOrnamentsUpdated(parsed);
+            return;
+          }
+        } catch (e) {
+          console.error('讀取本機資料失敗:', e);
+        }
+        handleOrnamentsUpdated([]);
+      };
+
+      loadLocal();
+
+      if (broadcastChannel) {
+        broadcastChannel.onmessage = (ev) => {
+          if (ev.data?.type === 'SYNC_UPDATED') {
+            loadLocal();
+          }
+        };
+      }
+
+      window.addEventListener('storage', (ev) => {
+        if (ev.key === STORAGE_KEY) {
+          loadLocal();
+        }
+      });
+    }
+
+    function handleOrnamentsUpdated(list) {
+      ornamentsList = [...list].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      const visibleItems = ornamentsList.filter(i => !i.hidden);
+
+      document.getElementById('totalCountBadge').textContent = ornamentsList.length;
+      document.getElementById('screenTotalCount').textContent = visibleItems.length;
+
+      // 僅在大螢幕展示模式且非首次載入時，為新作品觸發聚光燈特效
+      if (!isInitialLoad && currentMode === 'screen') {
+        ornamentsList.forEach(item => {
+          if (!knownOrnamentIds.has(item.id) && !item.hidden) {
+            enqueueSpotlight(item);
+          }
+        });
+      }
+
+      knownOrnamentIds = new Set(ornamentsList.map(i => i.id));
+      isInitialLoad = false;
+
+      syncSpritesWithData();
+      if (currentMode === 'admin') {
+        refreshAdminUI();
+      }
+    }
+
+    // =========================================================================
+    // 7. 學校大螢幕展示端（夜空、飄雪、發光聖誕樹、聚光燈特效、聖誕老人飛過）
+    // =========================================================================
+    const screenCanvas = document.getElementById('screenCanvas');
+    const screenCtx = screenCanvas.getContext('2d');
+
+    let screenLogicalW = window.innerWidth;
+    let screenLogicalH = window.innerHeight;
+    let stars = [];
+    let snowflakes = [];
+    let activeSprites = [];
+    let nextTreeSlotIndex = 0;
+    let nextSkySlotIndex = 0;
+    const imageCache = new Map();
+    let spotlightQueue = [];
+    let isSpotlightActive = false;
+    let lastFrameTime = performance.now();
+
+    // 聖誕老人坐鹿車飛越夜空狀態機
+    const santaFlyby = {
+      active: false,
+      progress: 0,
+      duration: 11.5,
+      direction: 1,
+      baseYRatio: 0.22,
+      cooldownTimer: 15, // 進入大螢幕後約 15 秒首次飛過，之後每 27 秒一次
+      trailParticles: [],
+      currentX: undefined,
+      currentY: undefined
+    };
+
+    window.triggerSantaFlyby = function(manual = false) {
+      if (santaFlyby.active) {
+        if (manual) showToast('🎅 聖誕老人已經喺夜空飛緊啦！');
+        return;
+      }
+      santaFlyby.active = true;
+      santaFlyby.progress = 0;
+      santaFlyby.direction = Math.random() > 0.35 ? 1 : -1;
+      santaFlyby.baseYRatio = 0.16 + Math.random() * 0.15;
+      santaFlyby.trailParticles = [];
+      santaFlyby.cooldownTimer = 27;
+      xmasAudio.playSleighBells(manual);
+      if (manual) {
+        showToast('🎅 叮叮噹！聖誕老人坐住鹿車飛過夜空啦！');
+      }
+    };
+
+    function enqueueSpotlight(item) {
+      spotlightQueue.push(item);
+      processNextSpotlight();
+    }
+
+    function processNextSpotlight() {
+      if (isSpotlightActive || spotlightQueue.length === 0) return;
+      isSpotlightActive = true;
+      const item = spotlightQueue.shift();
+
+      if (currentMode === 'screen') {
+        xmasAudio.playArrivalChime(false);
+      }
+
+      const modal = document.getElementById('spotlightModal');
+      const card = document.getElementById('spotlightCard');
+      const img = document.getElementById('spotlightImg');
+      const creator = document.getElementById('spotlightCreator');
+
+      img.src = item.imageData;
+      creator.textContent = item.creator;
+
+      card.classList.remove('animate-spotlight');
+      void card.offsetWidth;
+      modal.classList.remove('hidden');
+      card.classList.add('animate-spotlight');
+
+      setTimeout(() => {
+        modal.classList.add('hidden');
+        isSpotlightActive = false;
+        processNextSpotlight();
+      }, 3600);
+    }
+
+    function initScreenEnvironment() {
+      stars = Array.from({ length: 95 }, () => ({
+        x: Math.random(),
+        y: Math.random() * 0.78,
+        r: 0.8 + Math.random() * 2.1,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.015 + Math.random() * 0.03
+      }));
+
+      snowflakes = Array.from({ length: 110 }, () => ({
+        x: Math.random() * window.innerWidth,
+        y: Math.random() * window.innerHeight,
+        r: 1.5 + Math.random() * 3.2,
+        vy: 0.55 + Math.random() * 1.15,
+        vx: (Math.random() - 0.5) * 0.45,
+        alpha: 0.35 + Math.random() * 0.6
+      }));
+
+      resizeScreenCanvas();
+      requestAnimationFrame(screenAnimationLoop);
+    }
+
+    function resizeScreenCanvas() {
+      const container = document.getElementById('screenView');
+      if (!container || container.classList.contains('hidden')) return;
+      const nav = document.getElementById('topNavBar');
+      const navH = nav.classList.contains('hidden') ? 0 : nav.offsetHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      screenLogicalW = window.innerWidth;
+      screenLogicalH = Math.max(360, window.innerHeight - navH);
+
+      screenCanvas.width = Math.round(screenLogicalW * dpr);
+      screenCanvas.height = Math.round(screenLogicalH * dpr);
+      screenCanvas.style.width = screenLogicalW + 'px';
+      screenCanvas.style.height = screenLogicalH + 'px';
+      screenCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      repositionAllSprites();
+    }
+
+    /**
+     * 為飾物分配樹上黃金三角區或左右夜空飄浮位置（最多同時活躍 80 件維持流暢 60fps）
+     * 使用遞增槽位編號避免新作品永遠重疊於 index = 0 同一點，並清理過期圖片快取。
+     */
+    function syncSpritesWithData() {
+      const visiblePool = ornamentsList.filter(i => !i.hidden).slice(0, MAX_ACTIVE_SPRITES);
+      const visibleIds = new Set(visiblePool.map(i => i.id));
+      const existingMap = new Map(activeSprites.map(s => [s.id, s]));
+
+      // 清理已刪除或離開顯示池嘅圖片快取，避免長時間活動記憶體累積
+      for (const cachedId of imageCache.keys()) {
+        if (!visibleIds.has(cachedId)) {
+          imageCache.delete(cachedId);
+        }
+      }
+
+      const nextSprites = [];
+      let currentOnTreeCount = 0;
+
+      // 先保留仍然可見嘅既有精靈及其固定位置
+      visiblePool.forEach(item => {
+        if (existingMap.has(item.id)) {
+          const sp = existingMap.get(item.id);
+          sp.creator = item.creator;
+          if (sp.onTree) currentOnTreeCount++;
+          nextSprites.push(sp);
+        }
+      });
+
+      // 為新加入嘅飾物分配獨立槽位（按由舊至新順序分配更均勻）
+      const newlyAdded = visiblePool.filter(item => !existingMap.has(item.id)).reverse();
+      newlyAdded.forEach(item => {
+        if (!imageCache.has(item.id)) {
+          const img = new Image();
+          img.src = item.imageData;
+          imageCache.set(item.id, img);
+        }
+
+        const onTree = currentOnTreeCount < MAX_TREE_SPRITES;
+        let slotIdx;
+        if (onTree) {
+          slotIdx = nextTreeSlotIndex++;
+          currentOnTreeCount++;
+        } else {
+          slotIdx = nextSkySlotIndex++;
+        }
+
+        const pos = computeNormalizedSlot(slotIdx, onTree);
+        nextSprites.push({
+          id: item.id,
+          creator: item.creator,
+          onTree,
+          nx: pos.nx,
+          ny: pos.ny,
+          x: pos.nx * screenLogicalW,
+          y: pos.ny * screenLogicalH,
+          phase: Math.random() * Math.PI * 2,
+          swaySpeed: 0.022 + Math.random() * 0.018,
+          scale: onTree ? (0.86 + Math.random() * 0.24) : (0.78 + Math.random() * 0.26)
+        });
+      });
+
+      // 確保所有可見項目都已預載圖片
+      visiblePool.forEach(item => {
+        if (!imageCache.has(item.id)) {
+          const img = new Image();
+          img.src = item.imageData;
+          imageCache.set(item.id, img);
+        }
+      });
+
+      if (nextSprites.length === 0) {
+        nextTreeSlotIndex = 0;
+        nextSkySlotIndex = 0;
+      }
+
+      activeSprites = nextSprites;
+      repositionAllSprites();
+    }
+
+    function computeNormalizedSlot(slotIndex, onTree) {
+      if (onTree) {
+        // 聖誕樹圓錐範圍（ny: 0.25 .. 0.79），以黃金比例均勻分佈避免重疊
+        const t = ((slotIndex * 0.61803398875) % 1);
+        const ny = 0.25 + t * 0.54;
+        const maxHalfWidth = 0.032 + (ny - 0.23) * 0.34;
+        const sideOffset = (Math.sin(slotIndex * 2.3999632) * 0.86) * maxHalfWidth;
+        return { nx: 0.5 + sideOffset, ny };
+      } else {
+        // 左右兩側夜空飄浮區
+        const isLeft = slotIndex % 2 === 0;
+        const lane = Math.floor(slotIndex / 2);
+        const ny = 0.18 + ((lane * 0.61803398875) % 1) * 0.64;
+        const spread = ((lane * 0.381966) % 1) * 0.22;
+        const nx = isLeft ? (0.06 + spread) : (0.72 + spread);
+        return { nx, ny };
+      }
+    }
+
+    function repositionAllSprites() {
+      activeSprites.forEach(sp => {
+        sp.x = sp.nx * screenLogicalW;
+        sp.y = sp.ny * screenLogicalH;
+      });
+    }
+
+    function drawGlowingChristmasTree(ctx, w, h, time) {
+      const cx = w * 0.5;
+      const topY = h * 0.16;
+      const bottomY = h * 0.86;
+      const treeH = bottomY - topY;
+      const maxBaseW = Math.min(w * 0.44, treeH * 0.72);
+
+      ctx.save();
+
+      // 樹幹
+      const trunkW = maxBaseW * 0.13;
+      const trunkH = treeH * 0.11;
+      ctx.fillStyle = '#5c3317';
+      ctx.fillRect(cx - trunkW / 2, bottomY - 4, trunkW, trunkH);
+
+      // 地面雪丘
+      const snowGrad = ctx.createRadialGradient(cx, h * 0.98, 20, cx, h * 0.98, w * 0.65);
+      snowGrad.addColorStop(0, '#e2e8f0');
+      snowGrad.addColorStop(1, '#94a3b8');
+      ctx.fillStyle = snowGrad;
+      ctx.beginPath();
+      ctx.ellipse(cx, h * 0.99, w * 0.65, h * 0.09, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+
+      // 三層翠綠發光樹冠
+      const layers = [
+        { yTop: topY + treeH * 0.34, yBot: bottomY, wHalf: maxBaseW * 0.54 },
+        { yTop: topY + treeH * 0.16, yBot: topY + treeH * 0.64, wHalf: maxBaseW * 0.42 },
+        { yTop: topY, yBot: topY + treeH * 0.36, wHalf: maxBaseW * 0.28 }
+      ];
+
+      layers.forEach((ly) => {
+        const grad = ctx.createLinearGradient(cx, ly.yTop, cx, ly.yBot);
+        grad.addColorStop(0, '#15803d');
+        grad.addColorStop(0.6, '#166534');
+        grad.addColorStop(1, '#052e16');
+
+        ctx.fillStyle = grad;
+        ctx.shadowColor = 'rgba(34, 197, 94, 0.28)';
+        ctx.shadowBlur = 24;
+        ctx.beginPath();
+        ctx.moveTo(cx, ly.yTop);
+        ctx.lineTo(cx - ly.wHalf, ly.yBot);
+        ctx.quadraticCurveTo(cx, ly.yBot + 16, cx + ly.wHalf, ly.yBot);
+        ctx.closePath();
+        ctx.fill();
+      });
+
+      ctx.shadowBlur = 0;
+
+      // 聖誕樹綵燈串（柔和呼吸閃爍）
+      const lightColors = ['#fde047', '#f87171', '#38bdf8', '#fb923c', '#f472b6'];
+      for (let i = 0; i < 34; i++) {
+        const ratio = (i + 1) / 36;
+        const ly = topY + ratio * (treeH * 0.94);
+        const span = ratio * maxBaseW * 0.46;
+        const lx = cx + Math.sin(i * 1.45) * span;
+        const pulse = 0.45 + 0.55 * Math.sin(time * 0.004 + i);
+
+        ctx.fillStyle = lightColors[i % lightColors.length];
+        ctx.globalAlpha = pulse;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+
+      // 樹頂閃耀大金星
+      const starPulse = 1 + Math.sin(time * 0.004) * 0.08;
+      ctx.save();
+      ctx.translate(cx, topY - 6);
+      ctx.scale(starPulse, starPulse);
+      ctx.fillStyle = '#fde047';
+      ctx.shadowColor = '#facc15';
+      ctx.shadowBlur = 28;
+      drawStarPolygon(ctx, 0, 0, 5, 22, 10);
+      ctx.fill();
+      ctx.restore();
+
+      ctx.restore();
+    }
+
+    function drawStarPolygon(ctx, cx, cy, spikes, outerR, innerR) {
+      let rot = (Math.PI / 2) * 3;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - outerR);
+      for (let i = 0; i < spikes; i++) {
+        ctx.lineTo(cx + Math.cos(rot) * outerR, cy + Math.sin(rot) * outerR);
+        rot += Math.PI / spikes;
+        ctx.lineTo(cx + Math.cos(rot) * innerR, cy + Math.sin(rot) * innerR);
+        rot += Math.PI / spikes;
+      }
+      ctx.closePath();
+    }
+
+    function drawCreatorTag(ctx, text, x, y) {
+      ctx.font = '700 11px "Inter", "Noto Sans TC", sans-serif';
+      const padX = 7;
+      const metrics = ctx.measureText(text);
+      const boxW = metrics.width + padX * 2;
+      const boxH = 18;
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.beginPath();
+      if (ctx.roundRect) {
+        ctx.roundRect(x - boxW / 2, y - boxH / 2, boxW, boxH, 9);
+      } else {
+        ctx.rect(x - boxW / 2, y - boxH / 2, boxW, boxH);
+      }
+      ctx.fill();
+
+      ctx.fillStyle = '#fef3c7';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, x, y + 0.5);
+    }
+
+    function screenAnimationLoop(time) {
+      const dt = Math.min((time - lastFrameTime) / 1000, 0.1);
+      lastFrameTime = time;
+
+      const container = document.getElementById('screenView');
+      if (!container.classList.contains('hidden')) {
+        const w = screenLogicalW;
+        const h = screenLogicalH;
+
+        // 1. 深藍聖誕夜空背景漸層
+        const skyGrad = screenCtx.createLinearGradient(0, 0, 0, h);
+        skyGrad.addColorStop(0, '#030712');
+        skyGrad.addColorStop(0.55, '#0b1736');
+        skyGrad.addColorStop(1, '#112240');
+        screenCtx.fillStyle = skyGrad;
+        screenCtx.fillRect(0, 0, w, h);
+
+        // 2. 閃爍星辰
+        stars.forEach(st => {
+          st.phase += st.speed * (dt * 60);
+          const alpha = 0.3 + 0.7 * Math.abs(Math.sin(st.phase));
+          screenCtx.fillStyle = `rgba(254, 249, 195, ${alpha})`;
+          screenCtx.beginPath();
+          screenCtx.arc(st.x * w, st.y * h, st.r, 0, Math.PI * 2);
+          screenCtx.fill();
+        });
+
+        // 3. 聖誕老人坐鹿車飛越夜空與星塵尾跡
+        updateAndDrawSantaFlyby(screenCtx, w, h, dt, time);
+
+        // 4. 中央巨型發光聖誕樹
+        drawGlowingChristmasTree(screenCtx, w, h, time);
+
+        // 5. 動態聖誕飾物（樹上鐘擺搖晃 / 夜空輕柔飄浮）
+        const baseSpriteSize = Math.max(56, Math.min(84, w * 0.054));
+
+        activeSprites.forEach(sp => {
+          sp.phase += sp.swaySpeed * (dt * 60);
+          const img = imageCache.get(sp.id);
+          if (!img || !img.complete || img.naturalWidth === 0) return;
+
+          const size = baseSpriteSize * sp.scale;
+          screenCtx.save();
+
+          // 聖誕老人飛過附近時，飾物發出金色閃爍互動光暈
+          if (santaFlyby.active && santaFlyby.currentX !== undefined) {
+            const dist = Math.hypot(sp.x - santaFlyby.currentX, sp.y - santaFlyby.currentY);
+            if (dist < 180) {
+              screenCtx.shadowColor = '#fde047';
+              screenCtx.shadowBlur = 26 * (1 - dist / 180);
+            }
+          }
+
+          if (sp.onTree) {
+            const angle = Math.sin(sp.phase) * 0.14;
+            screenCtx.translate(sp.x, sp.y - size * 0.42);
+            screenCtx.rotate(angle);
+            screenCtx.drawImage(img, -size / 2, 0, size, size);
+            drawCreatorTag(screenCtx, sp.creator, 0, size + 12);
+          } else {
+            const floatY = sp.y + Math.sin(sp.phase) * 14;
+            const tilt = Math.cos(sp.phase * 0.7) * 0.08;
+            screenCtx.translate(sp.x, floatY);
+            screenCtx.rotate(tilt);
+            screenCtx.drawImage(img, -size / 2, -size / 2, size, size);
+            drawCreatorTag(screenCtx, sp.creator, 0, size * 0.5 + 12);
+          }
+
+          screenCtx.restore();
+        });
+
+        // 6. 前景飄雪粒子
+        snowflakes.forEach(sf => {
+          sf.y += sf.vy * (dt * 60);
+          sf.x += (sf.vx + Math.sin(time * 0.001 + sf.y * 0.01) * 0.3) * (dt * 60);
+          if (sf.y > h) {
+            sf.y = -10;
+            sf.x = Math.random() * w;
+          }
+          if (sf.x > w) sf.x = 0;
+          if (sf.x < 0) sf.x = w;
+
+          screenCtx.fillStyle = `rgba(255, 255, 255, ${sf.alpha})`;
+          screenCtx.beginPath();
+          screenCtx.arc(sf.x, sf.y, sf.r, 0, Math.PI * 2);
+          screenCtx.fill();
+        });
+      }
+
+      requestAnimationFrame(screenAnimationLoop);
+    }
+
+    /**
+     * 更新與繪製聖誕老人＋雪橇＋奔跑馴鹿（魯道夫紅鼻子）與金色星塵尾跡
+     */
+    function updateAndDrawSantaFlyby(ctx, w, h, dt, time) {
+      if (!santaFlyby.active) {
+        santaFlyby.cooldownTimer -= dt;
+        if (santaFlyby.cooldownTimer <= 0) {
+          triggerSantaFlyby(false);
+        }
+        return;
+      }
+
+      santaFlyby.progress += dt / santaFlyby.duration;
+      if (santaFlyby.progress >= 1) {
+        santaFlyby.active = false;
+        santaFlyby.trailParticles = [];
+        santaFlyby.currentX = undefined;
+        santaFlyby.currentY = undefined;
+        return;
+      }
+
+      const margin = 240;
+      const startX = santaFlyby.direction === 1 ? -margin : w + margin;
+      const endX = santaFlyby.direction === 1 ? w + margin : -margin;
+      const x = startX + (endX - startX) * santaFlyby.progress;
+      const waveY = Math.sin(santaFlyby.progress * Math.PI * 2.2) * (h * 0.055);
+      const y = h * santaFlyby.baseYRatio + waveY;
+
+      santaFlyby.currentX = x;
+      santaFlyby.currentY = y;
+
+      // 生成金色魔法星塵尾跡粒子
+      for (let i = 0; i < 2; i++) {
+        santaFlyby.trailParticles.push({
+          x: x - santaFlyby.direction * (38 + Math.random() * 26),
+          y: y + (Math.random() - 0.5) * 26,
+          vx: -santaFlyby.direction * (18 + Math.random() * 28),
+          vy: (Math.random() - 0.5) * 18 + 8,
+          r: 1.5 + Math.random() * 2.8,
+          life: 1.0,
+          decay: 0.75 + Math.random() * 0.55,
+          isStar: Math.random() > 0.65
+        });
+      }
+
+      // 更新並繪製尾跡粒子
+      ctx.save();
+      for (let i = santaFlyby.trailParticles.length - 1; i >= 0; i--) {
+        const p = santaFlyby.trailParticles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= p.decay * dt;
+        if (p.life <= 0) {
+          santaFlyby.trailParticles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.isStar ? '#fef08a' : '#fbbf24';
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 10;
+        if (p.isStar) {
+          drawStarPolygon(ctx, p.x, p.y, 4, p.r * 2.1, p.r * 0.8);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+
+      // 計算飛行俯仰角度並繪製鹿車組合（面向飛行方向）
+      const slopeY = Math.cos(santaFlyby.progress * Math.PI * 2.2) * 0.14;
+      const scale = Math.max(0.75, Math.min(1.15, w / 1280));
+      const gallop = Math.sin(time * 0.014);
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(santaFlyby.direction * scale, scale);
+      ctx.rotate(slopeY);
+
+      // 韁繩（連接雪橇至兩隻馴鹿）
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(16, -6);
+      ctx.quadraticCurveTo(52, 6, 86, -4);
+      ctx.lineTo(148, -8);
+      ctx.stroke();
+
+      // 繪製兩隻奔跑馴鹿（前方一隻為紅鼻子魯道夫）
+      drawFlyingReindeer(ctx, 88, 2 + Math.sin(time * 0.012) * 3, gallop, false);
+      drawFlyingReindeer(ctx, 148, -4 + Math.cos(time * 0.012) * 3, -gallop, true);
+
+      // 禮物袋
+      ctx.fillStyle = '#16a34a';
+      ctx.beginPath();
+      ctx.ellipse(-28, -14, 16, 13, -0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#facc15';
+      ctx.fillRect(-35, -24, 10, 6);
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(-24, -26, 9, 8);
+
+      // 聖誕老人身體與揮手
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.ellipse(-4, -14, 13, 14, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 揮動嘅右手
+      const waveArm = Math.sin(time * 0.018) * 0.35;
+      ctx.save();
+      ctx.translate(4, -20);
+      ctx.rotate(-0.6 + waveArm);
+      ctx.strokeStyle = '#dc2626';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(12, -10);
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(13, -11, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 聖誕老人頭部、白鬍子與紅帽
+      ctx.fillStyle = '#fed7aa';
+      ctx.beginPath();
+      ctx.arc(-2, -31, 8.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(1, -26, 7, 0, Math.PI);
+      ctx.fill();
+
+      ctx.fillStyle = '#dc2626';
+      ctx.beginPath();
+      ctx.moveTo(-11, -35);
+      ctx.lineTo(7, -35);
+      ctx.lineTo(-10, -49);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-11, -37, 18, 4);
+      ctx.beginPath();
+      ctx.arc(-11, -49, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 紅色雪橇主體與金色滑板
+      ctx.fillStyle = '#b91c1c';
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(-48, -12);
+      ctx.quadraticCurveTo(-48, 8, -32, 10);
+      ctx.lineTo(16, 10);
+      ctx.quadraticCurveTo(30, 8, 28, -8);
+      ctx.lineTo(14, -4);
+      ctx.lineTo(-34, -4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // 金色雪橇底部滑軌
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-46, 17);
+      ctx.lineTo(24, 17);
+      ctx.quadraticCurveTo(38, 17, 38, 6);
+      ctx.moveTo(-26, 10);
+      ctx.lineTo(-26, 17);
+      ctx.moveTo(8, 10);
+      ctx.lineTo(8, 17);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    function drawFlyingReindeer(ctx, x, y, gallop, isRudolph) {
+      ctx.save();
+      ctx.translate(x, y);
+
+      // 身體
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 17, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 奔跑四肢
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 3;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-10, 6);
+      ctx.lineTo(-16 - gallop * 7, 18);
+      ctx.moveTo(-5, 6);
+      ctx.lineTo(-8 + gallop * 6, 18);
+      ctx.moveTo(8, 6);
+      ctx.lineTo(14 + gallop * 7, 18);
+      ctx.moveTo(12, 6);
+      ctx.lineTo(10 - gallop * 6, 18);
+      ctx.stroke();
+
+      // 頸部與頭部
+      ctx.fillStyle = '#92400e';
+      ctx.beginPath();
+      ctx.ellipse(15, -9, 6, 9, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(22, -14, 9, 6, 0.1, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 鹿角
+      ctx.strokeStyle = '#d97706';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(18, -19);
+      ctx.lineTo(14, -30);
+      ctx.moveTo(16, -25);
+      ctx.lineTo(10, -27);
+      ctx.moveTo(21, -19);
+      ctx.lineTo(23, -29);
+      ctx.stroke();
+
+      // 紅鼻子魯道夫發光特效
+      if (isRudolph) {
+        ctx.save();
+        ctx.fillStyle = '#ef4444';
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.arc(31, -14, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      } else {
+        ctx.fillStyle = '#451a03';
+        ctx.beginPath();
+        ctx.arc(30, -14, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 紅色頸圈與小金鈴
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(10, -5);
+      ctx.lineTo(18, -1);
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(16, 1, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 8. 老師管理後台（密碼解鎖、示範飾物生成、隱藏/刪除、備份匯出、一鍵清空）
+    // =========================================================================
+    window.verifyAdminPasscode = function() {
+      const input = document.getElementById('adminPasscodeInput');
+      if (!input) return;
+      if (input.value.trim() === ADMIN_PASSCODE) {
+        isAdminUnlocked = true;
+        input.value = '';
+        showToast('🔓 已解鎖老師管理後台');
+        refreshAdminUI();
+      } else {
+        showToast('❌ 密碼不正確，請再試一次');
+        input.value = '';
+        input.focus();
+      }
+    };
+
+    window.lockAdminPanel = function() {
+      isAdminUnlocked = false;
+      showToast('🔒 已鎖定老師管理後台');
+      refreshAdminUI();
+    };
+
+    function formatTime(ts) {
+      if (!ts) return '';
+      try {
+        const d = new Date(ts);
+        return d.toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function refreshAdminUI() {
+      const gate = document.getElementById('adminAuthGate');
+      const grid = document.getElementById('adminGrid');
+      const toolbar = document.getElementById('adminToolbar');
+
+      if (!isAdminUnlocked) {
+        gate.classList.remove('hidden');
+        grid.classList.add('hidden');
+        toolbar.classList.add('hidden');
+        return;
+      }
+
+      gate.classList.add('hidden');
+      grid.classList.remove('hidden');
+      toolbar.classList.remove('hidden');
+
+      if (ornamentsList.length === 0) {
+        grid.innerHTML = `
+          <div class="col-span-full py-12 text-center text-slate-400 flex flex-col items-center gap-2">
+            <span class="text-4xl">🎄</span>
+            <p class="text-sm font-bold">目前暫未有任何聖誕飾物作品</p>
+            <p class="text-xs">可按上方「補充 6 款示範飾物」，或等待同學從 iPad 畫畫端送出作品</p>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = ornamentsList.map(item => {
+        const safeId = escapeHTML(item.id);
+        const safeCreator = escapeHTML(item.creator || '小畫家');
+        const safeTime = escapeHTML(formatTime(item.createdAt));
+        const isHidden = Boolean(item.hidden);
+
+        return `
+          <div class="bg-slate-800/80 border ${isHidden ? 'border-amber-500/40 opacity-60' : 'border-white/10'} rounded-2xl p-2.5 flex flex-col gap-2 shadow-lg">
+            <div class="relative aspect-square rounded-xl bg-slate-900/80 flex items-center justify-center overflow-hidden p-1.5">
+              <img src="${item.imageData}" alt="${safeCreator}" class="w-full h-full object-contain" loading="lazy" />
+              ${isHidden ? '<span class="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-amber-500/90 text-slate-950 text-[10px] font-black">已隱藏</span>' : ''}
+            </div>
+            <div class="px-0.5">
+              <p class="text-xs font-black text-amber-200 truncate" title="${safeCreator}">${safeCreator}</p>
+              <p class="text-[10px] text-slate-400">${safeTime}</p>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 mt-auto">
+              <button onclick="toggleHideOrnament('${safeId}')"
+                class="py-1.5 rounded-xl text-[11px] font-bold transition ${isHidden ? 'bg-emerald-600/85 hover:bg-emerald-500 text-white' : 'bg-slate-700 hover:bg-slate-600 text-slate-200'}">
+                ${isHidden ? '👁️ 顯示' : '🙈 隱藏'}
+              </button>
+              <button onclick="requestDeleteOrnament('${safeId}')"
+                class="py-1.5 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-white text-[11px] font-bold transition">
+                🗑️ 刪除
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.toggleHideOrnament = async function(id) {
+      const target = ornamentsList.find(i => i.id === id);
+      if (!target) return;
+      const nextHidden = !target.hidden;
+
+      try {
+        if (USE_FIREBASE && firestoreDb && firestoreFns && target._docId) {
+          const { doc, updateDoc } = firestoreFns;
+          await updateDoc(doc(firestoreDb, 'ornaments', target._docId), { hidden: nextHidden });
+        } else {
+          const updated = ornamentsList.map(i => i.id === id ? { ...i, hidden: nextHidden } : i);
+          const saved = saveLocalOrnaments(updated);
+          handleOrnamentsUpdated(saved);
+        }
+        showToast(nextHidden ? `🙈 已於大螢幕隱藏「${target.creator}」` : `👁️ 已恢復顯示「${target.creator}」`);
+      } catch (err) {
+        console.error(err);
+        showToast('⚠️ 更新狀態失敗，請再試一次');
+      }
+    };
+
+    window.requestDeleteOrnament = function(id) {
+      const target = ornamentsList.find(i => i.id === id);
+      if (!target) return;
+      openCustomConfirm(
+        '確定刪除此作品？',
+        `即將永久刪除「${target.creator}」嘅聖誕飾物，操作無法復原。`,
+        async () => {
+          try {
+            if (USE_FIREBASE && firestoreDb && firestoreFns && target._docId) {
+              const { doc, deleteDoc } = firestoreFns;
+              await deleteDoc(doc(firestoreDb, 'ornaments', target._docId));
+            } else {
+              const updated = ornamentsList.filter(i => i.id !== id);
+              const saved = saveLocalOrnaments(updated);
+              handleOrnamentsUpdated(saved);
+            }
+            showToast(`🗑️ 已刪除「${target.creator}」嘅作品`);
+          } catch (err) {
+            console.error(err);
+            showToast('⚠️ 刪除失敗，請再試一次');
+          }
+        }
+      );
+    };
+
+    window.requestClearAllOrnaments = function() {
+      openCustomConfirm(
+        '一鍵清空全部作品？',
+        `確定要清空目前全部 ${ornamentsList.length} 件聖誕飾物嗎？建議清空前先按「匯出資料備份」。`,
+        async () => {
+          try {
+            if (USE_FIREBASE && firestoreDb && firestoreFns) {
+              const { collection, getDocs, deleteDoc, doc } = firestoreFns;
+              const snap = await getDocs(collection(firestoreDb, 'ornaments'));
+              await Promise.all(snap.docs.map(d => deleteDoc(doc(firestoreDb, 'ornaments', d.id))));
+            } else {
+              saveLocalOrnaments([]);
+              handleOrnamentsUpdated([]);
+            }
+            showToast('🧹 已清空全部聖誕飾物');
+          } catch (err) {
+            console.error(err);
+            showToast('⚠️ 清空資料時發生錯誤');
+          }
+        }
+      );
+    };
+
+    window.exportAllAsJSON = function() {
+      if (ornamentsList.length === 0) {
+        showToast('💡 目前無作品可以匯出');
+        return;
+      }
+      const now = new Date();
+      const pad = n => String(n).padStart(2, '0');
+      const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+      const blob = new Blob([JSON.stringify(ornamentsList, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `xmas_ornaments_backup_${stamp}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast(`💾 已匯出 ${ornamentsList.length} 件作品備份檔`);
+    };
+
+    /**
+     * 程式繪製 6 款示範聖誕飾物（每款形狀各一件，開箱即可展示大螢幕效果）
+     */
+    function createDemoOrnamentImage(shapeId, accentColor, sticker) {
+      const demoCanvas = document.createElement('canvas');
+      demoCanvas.width = INTERNAL_DRAW_SIZE;
+      demoCanvas.height = INTERNAL_DRAW_SIZE;
+      const dCtx = demoCanvas.getContext('2d');
+
+      // 填上預設底色
+      dCtx.save();
+      buildOrnamentPath(dCtx, shapeId, INTERNAL_DRAW_SIZE);
+      dCtx.fillStyle = getDefaultBaseColor(shapeId);
+      dCtx.fill();
+      dCtx.restore();
+
+      // 裝飾波浪條紋與點點
+      dCtx.save();
+      dCtx.strokeStyle = accentColor;
+      dCtx.lineWidth = 22;
+      dCtx.lineCap = 'round';
+      dCtx.beginPath();
+      for (let x = 80; x <= 480; x += 20) {
+        const y = 310 + Math.sin(x * 0.045) * 24;
+        if (x === 80) dCtx.moveTo(x, y);
+        else dCtx.lineTo(x, y);
+      }
+      dCtx.stroke();
+
+      dCtx.fillStyle = '#ffffff';
+      [[220, 230], [340, 230], [280, 395]].forEach(([px, py]) => {
+        dCtx.beginPath();
+        dCtx.arc(px, py, 12, 0, Math.PI * 2);
+        dCtx.fill();
+      });
+
+      // 中央可愛貼紙
+      dCtx.font = '78px sans-serif';
+      dCtx.textAlign = 'center';
+      dCtx.textBaseline = 'middle';
+      dCtx.fillText(sticker, INTERNAL_DRAW_SIZE / 2, INTERNAL_DRAW_SIZE / 2 + 24);
+      dCtx.restore();
+
+      return exportCompressedOrnamentImage(shapeId, demoCanvas);
+    }
+
+    window.seedDemoOrnaments = async function(notify = false) {
+      const presets = [
+        { shape: 'bauble',      creator: '1A 小明', accent: '#facc15', sticker: '❄️' },
+        { shape: 'stocking',    creator: '2B 樂樂', accent: '#ffffff', sticker: '⭐' },
+        { shape: 'star',        creator: '3C 詩詩', accent: '#f97316', sticker: '✨' },
+        { shape: 'gingerbread', creator: '4A 仔仔', accent: '#ef4444', sticker: '❤️' },
+        { shape: 'reindeer',    creator: '5D 晴晴', accent: '#38bdf8', sticker: '❄️' },
+        { shape: 'snowman',     creator: '6B 軒軒', accent: '#ef4444', sticker: '⭐' }
+      ];
+
+      const now = Date.now();
+      const demos = presets.map((p, idx) => ({
+        id: `demo_${now}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+        shape: p.shape,
+        creator: p.creator,
+        imageData: createDemoOrnamentImage(p.shape, p.accent, p.sticker),
+        hidden: false,
+        createdAt: now - idx * 1000
+      }));
+
+      try {
+        if (USE_FIREBASE && firestoreDb && firestoreFns) {
+          const { collection, addDoc } = firestoreFns;
+          await Promise.all(demos.map(item => addDoc(collection(firestoreDb, 'ornaments'), item)));
+        } else {
+          const saved = saveLocalOrnaments([...demos, ...ornamentsList]);
+          handleOrnamentsUpdated(saved);
+        }
+        if (notify) showToast('➕ 已補充 6 款聖誕示範飾物！');
+      } catch (err) {
+        console.error(err);
+        if (notify) showToast('⚠️ 補充示範飾物失敗');
+      }
+    };
+
+    // =========================================================================
+    // 9. 全域快捷鍵、視窗尺寸監聽與系統啟動入口
+    // =========================================================================
+    window.addEventListener('resize', () => {
+      if (currentMode === 'draw') {
+        resizeDrawCanvas();
+      } else if (currentMode === 'screen') {
+        resizeScreenCanvas();
+      }
+    });
+
+    document.addEventListener('fullscreenchange', () => {
+      setTimeout(() => resizeScreenCanvas(), 80);
+    });
+
+    window.addEventListener('keydown', (e) => {
+      const tag = (e.target?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.metaKey || e.ctrlKey || e.altKey) {
+        return;
+      }
+      if (currentMode !== 'screen') return;
+
+      const key = e.key.toLowerCase();
+      if (key === 'm') {
+        e.preventDefault();
+        toggleBgm();
+      } else if (key === 's') {
+        e.preventDefault();
+        triggerSantaFlyby(true);
+      } else if (key === 'f') {
+        e.preventDefault();
+        toggleFullscreen();
+      }
+    });
+
+    // 啟動系統：解析網址參數 (?mode=draw|screen|admin)
+    function bootstrap() {
+      initDrawUI();
+      initScreenEnvironment();
+
+      const params = new URLSearchParams(window.location.search);
+      const initialMode = params.get('mode') || 'draw';
+      switchMode(initialMode);
+
+      initDataSync();
+    }
+
+    bootstrap();
+  </script>
+</body>
+</html>
